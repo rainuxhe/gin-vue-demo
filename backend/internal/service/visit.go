@@ -1,6 +1,7 @@
 package service
 
 import (
+	"sort"
 	"time"
 
 	"gin-vue-demo/internal/model"
@@ -117,4 +118,74 @@ func (s *VisitService) GetOverview(isAdmin bool, groupID uint) (*OverviewRespons
 		TotalUsers:  totalUsers,
 		TotalGroups: totalGroups,
 	}, nil
+}
+
+type LinkVisitStats struct {
+	ID          uint   `json:"id"`
+	Code        string `json:"code"`
+	TargetURL   string `json:"target_url"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	GroupID     uint   `json:"group_id"`
+	GroupName   string `json:"group_name,omitempty"`
+	DomainID    uint   `json:"domain_id,omitempty"`
+	DomainName  string `json:"domain_name,omitempty"`
+	VisitCount  int64  `json:"visit_count"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+func (s *VisitService) GetAllLinksStats(page, pageSize int, isAdmin bool, groupID uint) ([]LinkVisitStats, int64, error) {
+	var stats []LinkVisitStats
+	var total int64
+
+	query := s.db.Model(&model.ShortLink{}).Preload("Group").Preload("Domain")
+	if !isAdmin {
+		query = query.Where("group_id = ?", groupID)
+	}
+
+	// 获取总数
+	query.Count(&total)
+
+	// 按创建时间降序排列（因为访问量需要从缓存获取），分页
+	var shortLinks []model.ShortLink
+	if err := query.Order("created_at DESC").
+		Limit(pageSize).
+		Offset((page - 1) * pageSize).
+		Find(&shortLinks).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// 转换为LinkVisitStats并从缓存获取访问量
+	for _, link := range shortLinks {
+		groupName := ""
+		if link.Group != nil {
+			groupName = link.Group.Name
+		}
+		domainName := ""
+		if link.Domain != nil {
+			domainName = link.Domain.Domain
+		}
+		stats = append(stats, LinkVisitStats{
+			ID:          link.ID,
+			Code:        link.Code,
+			TargetURL:   link.TargetURL,
+			Title:       link.Title,
+			Description: link.Description,
+			GroupID:     link.GroupID,
+			GroupName:   groupName,
+			DomainID:    link.DomainID,
+			DomainName:  domainName,
+			VisitCount:  s.cache.GetVisitCount(link.ID),
+			CreatedAt:   link.CreatedAt.Format(time.RFC3339),
+			UpdatedAt:   link.UpdatedAt.Format(time.RFC3339),
+		})
+	}
+
+	// 按访问量降序排序
+	sort.Slice(stats, func(i, j int) bool {
+		return stats[i].VisitCount > stats[j].VisitCount
+	})
+
+	return stats, total, nil
 }

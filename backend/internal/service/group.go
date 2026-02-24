@@ -86,5 +86,12 @@ func (s *GroupService) GetByID(id uint) (*model.UserGroup, error) {
 }
 
 func (s *GroupService) Delete(id uint) error {
-	return s.db.Delete(&model.UserGroup{}, id).Error
+	// 先删除关联的用户
+	s.db.Where("group_id = ?", id).Delete(&model.User{})
+	
+	// 先删除关联的短链
+	s.db.Where("group_id = ?", id).Delete(&model.ShortLink{})
+	
+	// 硬删除用户组记录
+	return s.db.Unscoped().Delete(&model.UserGroup{}, id).Error
 }

@@ -87,7 +87,7 @@ func (s *DomainService) GetByID(id uint) (*model.Domain, error) {
 }
 
 func (s *DomainService) Delete(id uint) error {
-	return s.db.Delete(&model.Domain{}, id).Error
+	return s.db.Unscoped().Delete(&model.Domain{}, id).Error
 }
 
 func (s *DomainService) GetDefault() (*model.Domain, error) {

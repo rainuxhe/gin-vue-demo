@@ -8,19 +8,21 @@ import (
 )
 
 type Claims struct {
-	UserID   uint   `json:"user_id"`
-	Username string `json:"username"`
-	IsAdmin  bool   `json:"is_admin"`
-	GroupID  uint   `json:"group_id"`
+	UserID       uint   `json:"user_id"`
+	Username     string `json:"username"`
+	IsAdmin      bool   `json:"is_admin"`
+	IsGroupAdmin bool   `json:"is_group_admin"`
+	GroupID      uint   `json:"group_id"`
 	jwt.RegisteredClaims
 }
 
-func GenerateToken(userID uint, username string, isAdmin bool, groupID uint, secret string, expireHours int) (string, error) {
+func GenerateToken(userID uint, username string, isAdmin bool, isGroupAdmin bool, groupID uint, secret string, expireHours int) (string, error) {
 	claims := Claims{
-		UserID:   userID,
-		Username: username,
-		IsAdmin:  isAdmin,
-		GroupID:  groupID,
+		UserID:       userID,
+		Username:     username,
+		IsAdmin:      isAdmin,
+		IsGroupAdmin: isGroupAdmin,
+		GroupID:      groupID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Duration(expireHours) * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),

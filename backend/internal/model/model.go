@@ -16,6 +16,7 @@ type User struct {
 	Group       *UserGroup     `gorm:"foreignKey:GroupID" json:"group,omitempty"`
 	IsActive    bool           `gorm:"default:true" json:"is_active"`
 	IsAdmin     bool           `gorm:"default:false" json:"is_admin"`
+	IsGroupAdmin bool          `gorm:"default:false" json:"is_group_admin"`
 	CreatedAt   time.Time      `json:"created_at"`
 	UpdatedAt   time.Time      `json:"updated_at"`
 	DeletedAt   gorm.DeletedAt `gorm:"index" json:"-"`
@@ -45,11 +46,13 @@ func (UserGroup) TableName() string {
 type ShortLink struct {
 	ID          uint           `gorm:"primaryKey" json:"id"`
 	Code        string         `gorm:"uniqueIndex;size:20;not null" json:"code"`
-	TargetURL   string         `gorm:"size:2048;not null" json:"target_url"`
+	TargetURL   string         `gorm:"size:2048;not null;uniqueIndex:idx_target_url_group,composite:GroupID" json:"target_url"`
 	Title       string         `gorm:"size:255" json:"title"`
 	Description string         `gorm:"size:500" json:"description"`
-	GroupID     uint           `gorm:"index;not null" json:"group_id"`
+	GroupID     uint           `gorm:"index;not null;uniqueIndex:idx_target_url_group,composite:TargetURL" json:"group_id"`
 	Group       *UserGroup     `gorm:"foreignKey:GroupID" json:"group,omitempty"`
+	DomainID    uint           `gorm:"index" json:"domain_id"`
+	Domain      *Domain        `gorm:"foreignKey:DomainID" json:"domain,omitempty"`
 	CreatedBy   uint           `gorm:"index" json:"created_by"`
 	Creator     *User          `gorm:"foreignKey:CreatedBy" json:"creator,omitempty"`
 	IsActive    bool           `gorm:"default:true" json:"is_active"`
@@ -62,6 +65,13 @@ type ShortLink struct {
 
 func (ShortLink) TableName() string {
 	return "short_links"
+}
+
+// 添加复合唯一索引
+func (ShortLink) UniqueConstraints() map[string]struct{} {
+	return map[string]struct{}{
+		"idx_unique_target_url_group": {},
+	}
 }
 
 type VisitLog struct {
@@ -96,6 +106,19 @@ type Domain struct {
 
 func (Domain) TableName() string {
 	return "domains"
+}
+
+type DBCache struct {
+	ID          uint      `gorm:"primaryKey" json:"id"`
+	CachedKey   string    `gorm:"uniqueIndex;size:255;not null" json:"cached_key"`
+	CachedValue string    `gorm:"size:1000;not null" json:"cached_value"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	ExpiredAt   time.Time `json:"expired_at"`
+}
+
+func (DBCache) TableName() string {
+	return "db_cache"
 }
 
 type VisitCache struct {

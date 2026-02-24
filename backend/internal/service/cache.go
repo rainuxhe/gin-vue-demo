@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"gin-vue-demo/internal/config"
@@ -52,35 +54,60 @@ type DBCache struct {
 }
 
 func NewDBCache(db *gorm.DB) *DBCache {
+	// 创建unlogged表以提高性能
+	if err := db.Exec("CREATE UNLOGGED TABLE IF NOT EXISTS db_cache (id BIGSERIAL PRIMARY KEY, cached_key VARCHAR(255) NOT NULL UNIQUE, cached_value VARCHAR(1000) NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), expired_at TIMESTAMP WITH TIME ZONE)").Error; err != nil {
+		// 如果创建失败，尝试普通表
+		db.Exec("CREATE TABLE IF NOT EXISTS db_cache (id BIGSERIAL PRIMARY KEY, cached_key VARCHAR(255) NOT NULL UNIQUE, cached_value VARCHAR(1000) NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), expired_at TIMESTAMP WITH TIME ZONE)")
+	}
 	return &DBCache{db: db}
 }
 
 func (c *DBCache) GetVisitCount(linkID uint) int64 {
-	var cache model.VisitCache
-	if err := c.db.Where("short_link_id = ?", linkID).First(&cache).Error; err != nil {
+	key := fmt.Sprintf("visit:%d", linkID)
+	var cache model.DBCache
+	if err := c.db.Where("cached_key = ? AND expired_at > NOW()", key).First(&cache).Error; err != nil {
 		return 0
 	}
-	return cache.VisitCount
+	val, _ := strconv.ParseInt(cache.CachedValue, 10, 64)
+	return val
 }
 
 func (c *DBCache) IncrementVisitCount(linkID uint) {
-	var cache model.VisitCache
-	result := c.db.Where("short_link_id = ?", linkID).First(&cache)
+	key := fmt.Sprintf("visit:%d", linkID)
+	var cache model.DBCache
+	result := c.db.Where("cached_key = ?", key).First(&cache)
 	if result.Error != nil {
-		cache = model.VisitCache{
-			ShortLinkID: linkID,
-			VisitCount:  1,
-			UpdatedAt:   time.Now(),
+		cache = model.DBCache{
+			CachedKey:   key,
+			CachedValue: "1",
+			ExpiredAt:   time.Now().Add(24 * time.Hour), // 24小时过期
 		}
 		c.db.Create(&cache)
 		return
 	}
-	c.db.Model(&cache).Updates(map[string]interface{}{
-		"visit_count": gorm.Expr("visit_count + 1"),
-		"updated_at":  time.Now(),
-	})
+	currentVal, _ := strconv.ParseInt(cache.CachedValue, 10, 64)
+	cache.CachedValue = strconv.FormatInt(currentVal+1, 10)
+	cache.UpdatedAt = time.Now()
+	cache.ExpiredAt = time.Now().Add(24 * time.Hour)
+	c.db.Save(&cache)
 }
 
 func (c *DBCache) SyncToDB() error {
+	// 同步缓存到数据库的短链访问量
+	var caches []model.DBCache
+	if err := c.db.Where("cached_key LIKE 'visit:%' AND expired_at > NOW()").Find(&caches).Error; err != nil {
+		return err
+	}
+	
+	for _, cache := range caches {
+		linkIDStr := strings.TrimPrefix(cache.CachedKey, "visit:")
+		linkID, err := strconv.ParseUint(linkIDStr, 10, 32)
+		if err != nil {
+			continue
+		}
+		
+		visitCount, _ := strconv.ParseInt(cache.CachedValue, 10, 64)
+		c.db.Model(&model.ShortLink{}).Where("id = ?", linkID).Update("visit_count", visitCount)
+	}
 	return nil
 }

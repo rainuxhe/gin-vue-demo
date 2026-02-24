@@ -81,7 +81,8 @@ const rules = {
 async function fetchDomains() {
   loading.value = true
   try {
-    domains.value = await domainApi.list()
+    const data = (await domainApi.list() as unknown) as any[]
+    domains.value = data
   } finally {
     loading.value = false
   }

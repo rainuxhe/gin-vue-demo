@@ -27,6 +27,10 @@ type DatabaseConfig struct {
 	Password string
 	DBName   string
 	SSLMode  string
+	// 连接池配置
+	MaxOpenConns    int `default:"20"`
+	MaxIdleConns    int `default:"5"`
+	ConnMaxLifetime int `default:"3600"` // 秒
 }
 
 type RedisConfig struct {
@@ -54,20 +58,24 @@ type AppConfig struct {
 	DefaultDomain string
 }
 
+// Load 从环境变量加载配置
 func Load() (*Config, error) {
 	cfg := &Config{
 		Server: ServerConfig{
 			Port:         getEnvInt("SERVER_PORT", 8080),
-			ReadTimeout:  getEnvInt("SERVER_READ_TIMEOUT", 30),
-			WriteTimeout: getEnvInt("SERVER_WRITE_TIMEOUT", 30),
+			ReadTimeout:  getEnvInt("READ_TIMEOUT", 30),
+			WriteTimeout: getEnvInt("WRITE_TIMEOUT", 30),
 		},
 		Database: DatabaseConfig{
-			Host:     getEnv("DB_HOST", "localhost"),
-			Port:     getEnvInt("DB_PORT", 5432),
-			User:     getEnv("DB_USER", "postgres"),
-			Password: getEnv("DB_PASSWORD", "postgres"),
-			DBName:   getEnv("DB_NAME", "shortlink"),
-			SSLMode:  getEnv("DB_SSL_MODE", "disable"),
+			Host:            getEnv("DB_HOST", "localhost"),
+			Port:            getEnvInt("DB_PORT", 5432),
+			User:            getEnv("DB_USER", "postgres"),
+			Password:        getEnv("DB_PASSWORD", "postgres"),
+			DBName:          getEnv("DB_NAME", "shortlink"),
+			SSLMode:         getEnv("DB_SSL_MODE", "disable"),
+			MaxOpenConns:    getEnvInt("DB_MAX_OPEN_CONNS", 20),
+			MaxIdleConns:    getEnvInt("DB_MAX_IDLE_CONNS", 5),
+			ConnMaxLifetime: getEnvInt("DB_CONN_MAX_LIFETIME", 3600),
 		},
 		Redis: RedisConfig{
 			Enabled: getEnvBool("REDIS_ENABLED", false),
@@ -78,19 +86,20 @@ func Load() (*Config, error) {
 		Log: LogConfig{
 			Level:      getEnv("LOG_LEVEL", "info"),
 			Output:     getEnv("LOG_OUTPUT", "console"),
-			FilePath:   getEnv("LOG_FILE_PATH", "logs/app.log"),
+			FilePath:   getEnv("LOG_FILE_PATH", "backend.log"),
 			MaxSize:    getEnvInt("LOG_MAX_SIZE", 100),
-			MaxBackups: getEnvInt("LOG_MAX_BACKUPS", 3),
-			MaxAge:     getEnvInt("LOG_MAX_AGE", 7),
+			MaxBackups: getEnvInt("LOG_MAX_BACKUPS", 5),
+			MaxAge:     getEnvInt("LOG_MAX_AGE", 30),
 		},
 		JWT: JWTConfig{
-			Secret:     getEnv("JWT_SECRET", "your-secret-key-change-in-production"),
-			ExpireTime: getEnvInt("JWT_EXPIRE_TIME", 24),
+			Secret:     getEnv("JWT_SECRET", ""),
+			ExpireTime: getEnvInt("JWT_EXPIRE_TIME", 86400), // 24小时
 		},
 		App: AppConfig{
-			DefaultDomain: getEnv("APP_DEFAULT_DOMAIN", "localhost:8080"),
+			DefaultDomain: getEnv("DEFAULT_DOMAIN", "localhost:8080"),
 		},
 	}
+
 	return cfg, nil
 }
 

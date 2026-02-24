@@ -1,16 +1,19 @@
-import api from './index'
-import type { LinkStatsResponse, GroupStatsResponse, OverviewResponse } from '@/types'
+import request from '@/api/index'
 
 export const statsApi = {
-  getLinkStats(id: number, limit = 20): Promise<LinkStatsResponse> {
-    return api.get(`/links/${id}/stats`, { params: { limit } }).then((res) => res.data)
+  getLinkStats(linkId: number) {
+    return request.get(`/links/${linkId}/stats`)
   },
 
-  getGroupStats(groupId: number): Promise<GroupStatsResponse> {
-    return api.get(`/stats/group/${groupId}`).then((res) => res.data)
+  getGroupStats(groupId: number) {
+    return request.get(`/stats/group/${groupId}`)
   },
 
-  getOverview(): Promise<OverviewResponse> {
-    return api.get('/stats/overview').then((res) => res.data)
+  getOverview() {
+    return request.get('/stats/overview')
   },
+
+  getAllLinksStats: (params: { page: number; page_size: number }) => {
+    return request.get('/stats/links', { params }).then((res) => res.data)
+  }
 }

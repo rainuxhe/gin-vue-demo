@@ -32,6 +32,14 @@
           <el-menu-item index="/admin/groups">用户组管理</el-menu-item>
           <el-menu-item index="/admin/domains">域名管理</el-menu-item>
         </el-sub-menu>
+        <el-sub-menu v-if="userStore.isGroupAdmin" index="group-admin">
+          <template #title>
+            <el-icon><User /></el-icon>
+            <span>组管理</span>
+          </template>
+          <el-menu-item index="/group-admin/users">组内用户</el-menu-item>
+          <el-menu-item index="/group-admin/links">组内短链</el-menu-item>
+        </el-sub-menu>
       </el-menu>
     </el-aside>
     <el-container>
@@ -62,7 +70,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { DataBoard, Link, TrendCharts, Setting } from '@element-plus/icons-vue'
+import { DataBoard, Link, TrendCharts, Setting, User } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()

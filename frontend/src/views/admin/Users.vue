@@ -4,6 +4,7 @@
       <template #header>
         <div class="card-header">
           <span>用户管理</span>
+          <el-button type="primary" @click="showCreateDialog">创建用户</el-button>
         </div>
       </template>
 
@@ -17,6 +18,13 @@
           <template #default="{ row }">
             <el-tag :type="row.is_admin ? 'success' : 'info'">
               {{ row.is_admin ? '是' : '否' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="is_group_admin" label="组管理员" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.is_group_admin ? 'warning' : 'info'">
+              {{ row.is_group_admin ? '是' : '否' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -47,8 +55,14 @@
       />
     </el-card>
 
-    <el-dialog v-model="dialogVisible" title="编辑用户" width="500px">
-      <el-form :model="form" ref="formRef" label-width="80px">
+    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑用户' : '创建用户'" width="500px">
+      <el-form :model="form" :rules="rules" ref="formRef" label-width="80px">
+        <el-form-item v-if="!isEdit" label="用户名" prop="username">
+          <el-input v-model="form.username" />
+        </el-form-item>
+        <el-form-item v-if="!isEdit" label="密码" prop="password">
+          <el-input v-model="form.password" type="password" />
+        </el-form-item>
         <el-form-item label="昵称">
           <el-input v-model="form.nickname" />
         </el-form-item>
@@ -65,6 +79,9 @@
         </el-form-item>
         <el-form-item label="管理员">
           <el-switch v-model="form.is_admin" />
+        </el-form-item>
+        <el-form-item label="组管理员">
+          <el-switch v-model="form.is_group_admin" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -90,16 +107,34 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = 10
 const dialogVisible = ref(false)
+const isEdit = ref(false)
 const editId = ref<number | null>(null)
 const formRef = ref()
 
 const form = reactive({
+  username: '',
+  password: '',
   nickname: '',
   email: '',
-  group_id: 0,
+  group_id: groups.value.length > 0 ? groups.value.find(g => g.name === 'default')?.id || groups.value[0].id : 1,
   is_active: true,
   is_admin: false,
+  is_group_admin: false,
 })
+
+const rules = {
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+  group_id: [{ required: true, message: '请选择用户组', trigger: 'change' }]
+}
+
+async function fetchGroups() {
+  try {
+    groups.value = await groupApi.list()
+  } catch (error) {
+    console.error('获取用户组列表失败:', error)
+  }
+}
 
 async function fetchUsers() {
   loading.value = true
@@ -112,45 +147,100 @@ async function fetchUsers() {
   }
 }
 
-async function fetchGroups() {
-  groups.value = await groupApi.list()
+function showCreateDialog() {
+  isEdit.value = false
+  editId.value = null
+  Object.assign(form, {
+    username: '',
+    password: '',
+    nickname: '',
+    email: '',
+    group_id: groups.value.length > 0 ? groups.value[0].id : 1,
+    is_active: true,
+    is_admin: false,
+    is_group_admin: false,
+  })
+  dialogVisible.value = true
 }
 
 function showEditDialog(user: User) {
+  isEdit.value = true
   editId.value = user.id
   Object.assign(form, {
+    username: user.username,
+    password: '',
     nickname: user.nickname,
     email: user.email,
     group_id: user.group_id,
     is_active: user.is_active,
     is_admin: user.is_admin,
+    is_group_admin: user.is_group_admin,
   })
   dialogVisible.value = true
 }
 
 async function handleSubmit() {
-  if (!editId.value) return
-  submitting.value = true
+  if (!formRef.value) return
+  
   try {
-    await userApi.updateUser(editId.value, form)
-    ElMessage.success('更新成功')
+    await formRef.value.validate()
+    submitting.value = true
+    
+    if (isEdit.value && editId.value) {
+      await userApi.updateUser(editId.value, {
+        nickname: form.nickname,
+        email: form.email,
+        group_id: form.group_id,
+        is_active: form.is_active,
+        is_admin: form.is_admin,
+        is_group_admin: form.is_group_admin,
+      })
+      ElMessage.success('更新成功')
+    } else {
+      const newUser = await userApi.createUser({
+        username: form.username,
+        password: form.password,
+        nickname: form.nickname,
+        email: form.email,
+      })
+      // 直接使用createUser返回的新用户ID来设置用户组和权限
+      await userApi.updateUser(newUser.id, {
+        group_id: form.group_id,
+        is_active: form.is_active,
+        is_admin: form.is_admin,
+        is_group_admin: form.is_group_admin,
+      })
+      ElMessage.success('创建成功')
+    }
+    
     dialogVisible.value = false
-    fetchUsers()
+    await fetchUsers()
+  } catch (error) {
+    ElMessage.error('操作失败')
   } finally {
     submitting.value = false
   }
 }
 
 async function handleDelete(id: number) {
-  await ElMessageBox.confirm('确定要删除此用户吗？', '提示', { type: 'warning' })
-  await userApi.deleteUser(id)
-  ElMessage.success('删除成功')
-  fetchUsers()
+  try {
+    await ElMessageBox.confirm('确定要删除该用户吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    
+    await userApi.deleteUser(id)
+    ElMessage.success('删除成功')
+    await fetchUsers()
+  } catch (error) {
+    // 用户取消或删除失败
+  }
 }
 
-onMounted(() => {
-  fetchUsers()
-  fetchGroups()
+onMounted(async () => {
+  await fetchGroups()
+  await fetchUsers()
 })
 </script>
 

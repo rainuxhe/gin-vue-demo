@@ -1,24 +1,39 @@
-import api from './index'
-import type { ShortLink, CreateShortLinkRequest, UpdateShortLinkRequest } from '@/types'
+import request from '@/api/index'
 
 export const shortLinkApi = {
-  list(params: { page?: number; page_size?: number }): Promise<{ total: number; list: ShortLink[] }> {
-    return api.get('/links', { params }).then((res) => res.data)
+  list(params: { page?: number; page_size?: number }) {
+    return request.get('/links', { params })
   },
 
-  get(id: number): Promise<ShortLink> {
-    return api.get(`/links/${id}`).then((res) => res.data)
+  listGroupLinks(params: { page?: number; page_size?: number }) {
+    return request.get('/group-admin/links', { params })
   },
 
-  create(data: CreateShortLinkRequest): Promise<{ link: ShortLink; short_url: string }> {
-    return api.post('/links', data).then((res) => res.data)
+  get(id: number) {
+    return request.get(`/links/${id}`)
   },
 
-  update(id: number, data: UpdateShortLinkRequest): Promise<ShortLink> {
-    return api.put(`/links/${id}`, data).then((res) => res.data)
+  getGroupLink(id: number) {
+    return request.get(`/group-admin/links/${id}`)
   },
 
-  delete(id: number): Promise<void> {
-    return api.delete(`/links/${id}`).then((res) => res.data)
+  create(data: any) {
+    return request.post('/links', data)
   },
+
+  update(id: number, data: any) {
+    return request.put(`/links/${id}`, data)
+  },
+
+  updateGroupLink(id: number, data: any) {
+    return request.put(`/group-admin/links/${id}`, data)
+  },
+
+  delete: (id: number) => {
+    return request.delete(`/links/${id}`).then((res) => res.data)
+  },
+
+  deleteGroupLink: (id: number) => {
+    return request.delete(`/group-admin/links/${id}`).then((res) => res.data)
+  }
 }

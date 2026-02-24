@@ -1,12 +1,14 @@
-import axios from 'axios'
+import axios, { AxiosResponse } from 'axios'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 
+// 创建axios实例
 const api = axios.create({
   baseURL: '/api',
   timeout: 10000,
 })
 
+// 请求拦截器
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token')
@@ -20,28 +22,37 @@ api.interceptors.request.use(
   }
 )
 
+// 响应拦截器
 api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response) {
-      switch (error.response.status) {
-        case 401:
-          const userStore = useUserStore()
-          userStore.logout()
-          ElMessage.error('登录已过期，请重新登录')
-          window.location.href = '/login'
-          break
-        case 403:
-          ElMessage.error('没有权限执行此操作')
-          break
-        case 404:
-          ElMessage.error('请求的资源不存在')
-          break
-        default:
-          ElMessage.error(error.response.data?.error || '请求失败')
-      }
+  (response: AxiosResponse<{ code: number; message: string; data: any }>) => {
+    // 统一处理响应数据
+    const { code, message, data } = response.data
+    
+    if (code === 200) {
+      return data
     } else {
-      ElMessage.error('网络错误，请检查网络连接')
+      // 抛出错误信息
+      const error = new Error(message || '请求失败')
+      ;(error as any).code = code
+      throw error
+    }
+  },
+  (error) => {
+    // 处理网络错误或HTTP状态码错误
+    if (error.response) {
+      const { status, data } = error.response
+      if (status === 401) {
+        // 未授权，跳转到登录页
+        const userStore = useUserStore()
+        userStore.logout()
+        ElMessage.error('登录已过期，请重新登录')
+        window.location.href = '/login'
+      } else if (data && data.message) {
+        // 使用后端返回的错误消息
+        const err = new Error(data.message)
+        ;(err as any).code = status
+        throw err
+      }
     }
     return Promise.reject(error)
   }

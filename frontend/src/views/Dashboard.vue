@@ -68,20 +68,18 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { Link, View, Calendar, User } from '@element-plus/icons-vue'
 import { statsApi } from '@/api/stats'
 import { shortLinkApi } from '@/api/shortlink'
-import type { OverviewResponse, ShortLink } from '@/types'
 
 const loading = ref(false)
-const stats = ref<OverviewResponse>({
+const stats = ref({
   total_links: 0,
   total_visits: 0,
   today_visits: 0,
   total_users: 0,
   total_groups: 0,
 })
-const recentLinks = ref<ShortLink[]>([])
+const recentLinks = ref([])
 
 function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleString('zh-CN')
@@ -90,12 +88,12 @@ function formatDate(dateStr: string) {
 onMounted(async () => {
   loading.value = true
   try {
-    const [overviewRes, linksRes] = await Promise.all([
+    const [overviewData, linksData] = await Promise.all([
       statsApi.getOverview(),
       shortLinkApi.list({ page: 1, page_size: 10 }),
-    ])
-    stats.value = overviewRes
-    recentLinks.value = linksRes.list
+    ]) as any[]
+    stats.value = overviewData
+    recentLinks.value = linksData.list
   } finally {
     loading.value = false
   }

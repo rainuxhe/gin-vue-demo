@@ -63,3 +63,19 @@ func (h *VisitHandler) GetOverview(c *gin.Context) {
 
 	c.JSON(http.StatusOK, stats)
 }
+
+// GetAllLinksStats 获取所有短链的访问统计（分页）
+func (h *VisitHandler) GetAllLinksStats(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "10"))
+	isAdmin := middleware.GetIsAdmin(c)
+	groupID := middleware.GetGroupID(c)
+
+	stats, total, err := h.visitService.GetAllLinksStats(page, pageSize, isAdmin, groupID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取统计数据失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"list": stats, "total": total})
+}

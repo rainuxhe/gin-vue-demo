@@ -9,18 +9,21 @@ export const useUserStore = defineStore('user', () => {
 
   const isLoggedIn = computed(() => !!token.value)
   const isAdmin = computed(() => user.value?.is_admin ?? false)
+  const isGroupAdmin = computed(() => user.value?.is_group_admin ?? false)
 
   async function login(username: string, password: string) {
-    const res = await userApi.login({ username, password })
-    token.value = res.token
-    user.value = res.user
-    localStorage.setItem('token', res.token)
+    const response = await userApi.login({ username, password })
+    // response 现在是解包后的数据，包含 token 和 user 属性
+    token.value = response.token
+    user.value = response.user
+    localStorage.setItem('token', response.token)
   }
 
   async function fetchUser() {
     if (!token.value) return
     try {
-      user.value = await userApi.getCurrentUser()
+      const userData = await userApi.getCurrentUser()
+      user.value = userData
     } catch {
       logout()
     }
@@ -37,6 +40,7 @@ export const useUserStore = defineStore('user', () => {
     user,
     isLoggedIn,
     isAdmin,
+    isGroupAdmin,
     login,
     fetchUser,
     logout,

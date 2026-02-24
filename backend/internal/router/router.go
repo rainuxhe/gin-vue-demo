@@ -39,7 +39,7 @@ func New(cfg *config.Config, log *slog.Logger) *gin.Engine {
 	groupService := service.NewGroupService(db)
 
 	userHandler := handler.NewUserHandler(userService)
-	shortLinkHandler := handler.NewShortLinkHandler(shortLinkService, cfg.App.DefaultDomain)
+	shortLinkHandler := handler.NewShortLinkHandler(shortLinkService, visitService, cfg.App.DefaultDomain)
 	visitHandler := handler.NewVisitHandler(visitService)
 	domainHandler := handler.NewDomainHandler(domainService)
 	groupHandler := handler.NewGroupHandler(groupService)
@@ -51,58 +51,96 @@ func New(cfg *config.Config, log *slog.Logger) *gin.Engine {
 		auth := api.Group("/auth")
 		{
 			auth.POST("/login", userHandler.Login)
-			auth.POST("/register", userHandler.Register)
 		}
 
 		users := api.Group("/users")
 		users.Use(authMiddleware)
 		{
-			users.GET("/me", userHandler.GetCurrentUser)
-			users.PUT("/me", userHandler.UpdateCurrentUser)
+			users.GET("/me", userHandler.GetCurrent)
 			users.PUT("/me/password", userHandler.ChangePassword)
 		}
 
+		// 公共认证路由（所有登录用户可访问）
+		common := api.Group("")
+		common.Use(authMiddleware)
+		{
+			// 短链管理
+			common.GET("/links", shortLinkHandler.List)
+			common.POST("/links", shortLinkHandler.Create)
+			common.GET("/links/:id", shortLinkHandler.Get)
+			common.PUT("/links/:id", shortLinkHandler.Update)
+			common.DELETE("/links/:id", shortLinkHandler.Delete)
+
+			// 访问统计
+			common.GET("/stats/overview", visitHandler.GetOverview)
+			common.GET("/stats/links", visitHandler.GetAllLinksStats)
+			common.GET("/links/:id/stats", visitHandler.GetLinkStats)
+
+			// 域名管理（只读）
+			common.GET("/domains", domainHandler.List)
+		}
+
+		// 管理员路由
 		admin := api.Group("/admin")
 		admin.Use(authMiddleware, middleware.AdminOnly())
 		{
-			admin.GET("/users", userHandler.ListUsers)
-			admin.GET("/users/:id", userHandler.GetUser)
-			admin.PUT("/users/:id", userHandler.UpdateUser)
-			admin.DELETE("/users/:id", userHandler.DeleteUser)
-			admin.GET("/groups", groupHandler.ListGroups)
-			admin.POST("/groups", groupHandler.CreateGroup)
-			admin.PUT("/groups/:id", groupHandler.UpdateGroup)
-			admin.DELETE("/groups/:id", groupHandler.DeleteGroup)
-			admin.GET("/domains", domainHandler.List)
-			admin.POST("/domains", domainHandler.CreateDomain)
-			admin.PUT("/domains/:id", domainHandler.UpdateDomain)
-			admin.DELETE("/domains/:id", domainHandler.DeleteDomain)
+			admin.GET("/stats/overview", visitHandler.GetOverview)
+			
+			adminUsers := admin.Group("/users")
+			{
+				adminUsers.GET("", userHandler.ListUsers)
+				adminUsers.POST("", userHandler.Register)
+				adminUsers.PUT("/:id", userHandler.UpdateUser)
+				adminUsers.DELETE("/:id", userHandler.DeleteUser)
+			}
+
+			adminGroups := admin.Group("/groups")
+			{
+				adminGroups.GET("", groupHandler.ListGroups)
+				adminGroups.POST("", groupHandler.CreateGroup)
+				adminGroups.PUT("/:id", groupHandler.UpdateGroup)
+				adminGroups.DELETE("/:id", groupHandler.DeleteGroup)
+			}
+
+			adminDomains := admin.Group("/domains")
+			{
+				adminDomains.POST("", domainHandler.CreateDomain)
+				adminDomains.PUT("/:id", domainHandler.UpdateDomain)
+				adminDomains.DELETE("/:id", domainHandler.DeleteDomain)
+			}
 		}
 
-		links := api.Group("/links")
-		links.Use(authMiddleware)
+		// 组管理员路由
+		groupAdmin := api.Group("/group-admin")
+		groupAdmin.Use(authMiddleware, middleware.GroupAdminOrAdminOnly())
 		{
-			links.GET("", shortLinkHandler.List)
-			links.POST("", shortLinkHandler.Create)
-			links.GET("/:id", shortLinkHandler.Get)
-			links.PUT("/:id", shortLinkHandler.Update)
-			links.DELETE("/:id", shortLinkHandler.Delete)
-			links.GET("/:id/stats", visitHandler.GetLinkStats)
+			groupAdminUsers := groupAdmin.Group("/users")
+			{
+				groupAdminUsers.GET("", userHandler.ListGroupUsers)
+				groupAdminUsers.POST("", userHandler.RegisterGroupUser)
+				groupAdminUsers.PUT("/:id", userHandler.UpdateGroupUser)
+				groupAdminUsers.DELETE("/:id", userHandler.DeleteGroupUser)
+			}
+
+			groupAdminLinks := groupAdmin.Group("/links")
+			{
+				groupAdminLinks.GET("", shortLinkHandler.List)
+				groupAdminLinks.GET("/:id", shortLinkHandler.Get)
+				groupAdminLinks.PUT("/:id", shortLinkHandler.Update)
+				groupAdminLinks.DELETE("/:id", shortLinkHandler.Delete)
+			}
 		}
 
-		stats := api.Group("/stats")
-		stats.Use(authMiddleware)
-		{
-			stats.GET("/group/:group_id", visitHandler.GetGroupStats)
-			stats.GET("/overview", visitHandler.GetOverview)
-		}
+		api.GET("/health", func(c *gin.Context) {
+			c.JSON(200, gin.H{"status": "ok"})
+		})
 	}
 
 	r.GET("/:code", shortLinkHandler.Redirect)
 
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "ok"})
-	})
+	// r.GET("/health", func(c *gin.Context) {
+	// 	c.JSON(200, gin.H{"status": "ok"})
+	// })
 
 	return r
 }

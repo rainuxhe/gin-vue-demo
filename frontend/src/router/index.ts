@@ -58,12 +58,30 @@ const router = createRouter({
             },
           ],
         },
+        {
+          path: 'group-admin',
+          name: 'GroupAdmin',
+          component: () => import('@/views/group-admin/Index.vue'),
+          meta: { requiresGroupAdmin: true },
+          children: [
+            {
+              path: 'users',
+              name: 'GroupAdminUsers',
+              component: () => import('@/views/group-admin/Users.vue'),
+            },
+            {
+              path: 'links',
+              name: 'GroupAdminLinks',
+              component: () => import('@/views/group-admin/Links.vue'),
+            },
+          ],
+        },
       ],
     },
   ],
 })
 
-router.beforeEach(async (to, from, next) => {
+router.beforeEach(async (to, _from, next) => {
   const userStore = useUserStore()
 
   if (to.meta.requiresAuth !== false && !userStore.isLoggedIn) {
@@ -72,6 +90,11 @@ router.beforeEach(async (to, from, next) => {
   }
 
   if (to.meta.requiresAdmin && !userStore.isAdmin) {
+    next({ name: 'Dashboard' })
+    return
+  }
+
+  if (to.meta.requiresGroupAdmin && !userStore.isGroupAdmin) {
     next({ name: 'Dashboard' })
     return
   }

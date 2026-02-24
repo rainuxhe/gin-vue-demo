@@ -38,7 +38,14 @@
           <el-input v-model="form.description" type="textarea" />
         </el-form-item>
         <el-form-item label="域名">
-          <el-input v-model="form.domain" placeholder="该用户组使用的域名" />
+          <el-select v-model="form.domain" placeholder="请选择域名" clearable filterable>
+            <el-option
+              v-for="domain in domains"
+              :key="domain.id"
+              :label="domain.domain"
+              :value="domain.domain"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item v-if="isEdit" label="状态">
           <el-switch v-model="form.is_active" />
@@ -56,11 +63,13 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { groupApi } from '@/api/group'
-import type { UserGroup } from '@/types'
+import { domainApi } from '@/api/domain'
+import type { UserGroup, Domain } from '@/types'
 
 const loading = ref(false)
 const submitting = ref(false)
 const groups = ref<UserGroup[]>([])
+const domains = ref<Domain[]>([])
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const editId = ref<number | null>(null)
@@ -75,6 +84,16 @@ const form = reactive({
 
 const rules = {
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }],
+}
+
+async function fetchDomains() {
+  try {
+    const domainList = (await domainApi.list() as unknown) as any[]
+    domains.value = domainList.filter(d => d.is_active)
+  } catch (error) {
+    console.error('获取域名列表失败:', error)
+    // 如果获取失败，使用默认值
+  }
 }
 
 async function fetchGroups() {
@@ -106,9 +125,12 @@ function showEditDialog(group: UserGroup) {
 }
 
 async function handleSubmit() {
-  await formRef.value.validate()
-  submitting.value = true
+  if (!formRef.value) return
+  
   try {
+    await formRef.value.validate()
+    submitting.value = true
+    
     if (isEdit.value && editId.value) {
       await groupApi.update(editId.value, {
         name: form.name,
@@ -125,22 +147,35 @@ async function handleSubmit() {
       })
       ElMessage.success('创建成功')
     }
+    
     dialogVisible.value = false
-    fetchGroups()
+    await fetchGroups()
+  } catch (error) {
+    ElMessage.error('操作失败')
   } finally {
     submitting.value = false
   }
 }
 
 async function handleDelete(id: number) {
-  await ElMessageBox.confirm('确定要删除此用户组吗？', '提示', { type: 'warning' })
-  await groupApi.delete(id)
-  ElMessage.success('删除成功')
-  fetchGroups()
+  try {
+    await ElMessageBox.confirm('确定要删除该用户组吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    
+    await groupApi.delete(id)
+    ElMessage.success('删除成功')
+    await fetchGroups()
+  } catch (error) {
+    // 用户取消或删除失败
+  }
 }
 
-onMounted(() => {
-  fetchGroups()
+onMounted(async () => {
+  await fetchDomains()
+  await fetchGroups()
 })
 </script>
 

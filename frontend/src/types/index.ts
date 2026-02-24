@@ -7,6 +7,7 @@ export interface User {
   group?: UserGroup
   is_active: boolean
   is_admin: boolean
+  is_group_admin: boolean
   created_at: string
   updated_at: string
 }
@@ -29,6 +30,8 @@ export interface ShortLink {
   description: string
   group_id: number
   group?: UserGroup
+  domain_id?: number
+  domain?: Domain
   created_by: number
   creator?: User
   is_active: boolean
@@ -84,6 +87,7 @@ export interface CreateShortLinkRequest {
   title?: string
   description?: string
   expires_at?: string
+  domain_id?: number
 }
 
 export interface UpdateShortLinkRequest {
@@ -92,6 +96,7 @@ export interface UpdateShortLinkRequest {
   description?: string
   is_active?: boolean
   expires_at?: string
+  domain_id?: number
 }
 
 export interface CreateGroupRequest {
@@ -136,4 +141,19 @@ export interface OverviewResponse {
   today_visits: number
   total_users: number
   total_groups: number
+}
+
+export interface LinkVisitStats {
+  id: number
+  code: string
+  target_url: string
+  title: string
+  description: string
+  group_id: number
+  group_name?: string
+  domain_id?: number
+  domain_name?: string
+  visit_count: number
+  created_at: string
+  updated_at: string
 }
